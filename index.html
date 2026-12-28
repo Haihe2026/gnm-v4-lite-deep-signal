@@ -1,0 +1,195 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deep Signal · Teruns</title>
+<style>*{box-sizing:border-box}body{font:16px/1.45 system-ui,sans-serif;margin:0;color:#f6f3e8;background:#0c1620}main{max-width:1040px;margin:auto;padding:clamp(12px,2vw,25px)}header,section{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}h1{font:italic 600 clamp(26px,4vw,40px)/1.1 Georgia;margin:0 auto 0 0}header span{font-size:11px;letter-spacing:.16em;color:#ffd29f}canvas{width:100%;height:auto;display:block;border-radius:12px;margin-bottom:14px}button{border:1px solid #42505c;background:#192837;color:inherit;border-radius:22px;padding:8px 15px;min-height:44px;font:600 14px system-ui;cursor:pointer}button:hover{border-color:#ffd695}#go,[aria-pressed=true]{background:#ffd695;color:#1c1622}#go{width:80px}label{display:flex;align-items:center;gap:6px}#sound{width:20px;min-width:20px;accent-color:#ffd695}input{flex:1;min-width:65px;accent-color:#ffd695;height:34px}output{font-variant-numeric:tabular-nums}#save{margin-left:auto}p{color:#b6c7d6;font-size:15px}a{color:#ffcf90}button:focus-visible,input:focus-visible{outline:3px solid #8be7ee}</style>
+<main><header><h1>Deep Signal</h1><span>TERUNS / 06 S</span></header>
+<canvas width="1280" height="720" aria-label="A brass diver follows a luminous jellyfish through a midnight reef"></canvas>
+<section><button id="go">Play</button><input type="range" min="0" max="149" step="1" value="0" aria-label="Frame" id="time"><output id="sec"></output></section>
+<section><button data-f="0">Opening</button><button data-f="70">Lost track</button><button data-f="149">Ending</button><button id="save">Save PNG</button></section>
+<section><button data-mode="0" aria-pressed="true">Bridge gap</button><button data-mode="1" aria-pressed="false">Hold pose</button></section>
+<p>Choose Lost track. Switch between Hold pose and Bridge gap to see what happens when 23 frames of head motion go missing.</p><section><button id="sample">Sample JSON</button><button id="import">Load JSON</button><input hidden type="file" id="file" accept=".json"><button id="reset">Reset</button></section><p role="status" id="status">Original track · 25 fps · local files only</p><p>Original offline Canvas animation · Silent film · No model calls<br><a href="https://teruns.com/before-after-studio?utm_source=github&utm_medium=deep_signal&utm_campaign=before-after-studio&utm_content=before-after-studio" rel="noreferrer">Compare two saved frames on Teruns ↗</a></p></main><script>
+const canvas=document.querySelector("canvas"),W=1280,H=720,PI=Math.PI,tau=2*PI,{sin,cos,abs,pow,min,max,sqrt}=Math;
+let c=canvas.getContext("2d"),seed=131;
+function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+const mix=(a,b,t)=>a+(b-a)*t,cut=x=>min(1,max(0,x)),ease=(a,b,x)=>{let r=cut((x-a)/(b-a));return r*r*(3-2*r)};
+function grad(g,colors){colors.forEach((x,i)=>g.addColorStop(i/(colors.length-1),x));return g}
+function G(y,z,...a){return grad(c.createLinearGradient(0,y,0,z),a)}
+function glow(x,y,r,...a){R(x-r,y-r,2*r,2*r,grad(c.createRadialGradient(x,y,0,x,y,r),[...a,'#00000000']))}
+function R(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
+function style(p,f,b,l){if(f){c.fillStyle=f;c.fill(p)}if(b){c.strokeStyle=b;c.lineWidth=l;c.stroke(p)}}
+function P(path,f,b,l=2){let p=new Path2D(path);style(p,f,b,l);return p}
+function E(x,y,w,h,f,b,l=2,a=0){let p=new Path2D;p.ellipse(x,y,w,h,a,0,tau);style(p,f,b,l);return p}
+function L(x,y,u,v,b,l=2){P('M'+x+' '+y+'L'+u+' '+v,null,b,l)}
+function at(x,y,a=0,s=1,h=s){c.save();c.translate(x,y);c.rotate(a);c.scale(s,h)}
+function end(){c.restore()}
+function layer(fn){let k=c,im=document.createElement('canvas');im.width=W;im.height=H;c=im.getContext("2d");c.lineJoin=c.lineCap='round';fn();c=k;return im}
+function dust(n=52000){for(let i=0;i<n;i++)R(rnd()*W,rnd()*H,1.35,1.35,rnd()<.5?'#ffeec71b':'#0812391d')}
+const grain=layer(dust);
+function draw(i,setting=mode){c.save();c.lineJoin=c.lineCap='round';seed=271;scene(i/25,setting);c.drawImage(grain,0,0);c.restore();return canvas}
+
+function rect(x,y,w,h,r,f,b,l=2){let p=new Path2D;p.roundRect(x,y,w,h,r);style(p,f,b,l)}
+const ink='#061625',brass='#fbad56',ice='#a4fffc'
+const gold=(y,r)=>G(y-r,y+r,'#fff6c0','#f7a440','#74351a','#421526','#b55723','#ffe2a3')
+function bolt(x,y,r){
+ E(x,y,r,r,grad(c.createRadialGradient(x-r*.38,y-r*.4,.2,x,y,r),['#fffddf','#f7aa50','#683524','#281326','#f3a35b']),ink,r*.13)
+ L(x-r*.37,y+r*.36,x+r*.38,y-r*.36,'#53231b',r*.16)
+}
+function coral(x,y,r,col){
+ at(x,y,0,r)
+ function fork(x,y,a,l,n){
+ let u=x+l*sin(a),v=y-l*cos(a)
+ L(x,y,u,v,col,n*2.3);if(n<=1){E(u,v,3,5,col);return}
+ fork(u,v,a+rnd()*.57-.29,l*.83,n-1)
+ fork(u,v,a+(rnd()<.5?-1:1)*(.52+rnd()*.65),l*.72,n-1)
+ }
+ fork(0,0,0,56,6);end()
+}
+const reef=layer(()=>{
+ R(0,0,W,H,grad(c.createRadialGradient(745,-130,30,738,-20,1190),['#65e7d9','#10788b','#0c3255','#060c23']))
+ for(let i=0;i<72;i++){
+  let x=rnd()*1750-100
+  at(x,-5,.35+rnd()*.049);R(0,0,rnd()**3*121+2,620,G(0,620,'#aafff31a','#5cece200'));end()
+ }
+ for(let j=0;j<420;j++)E(rnd()*W,rnd()**3*58,1+rnd()*60,rnd()*2,'#cafff846')
+ for(let j=0;j<43;j++){let x=rnd()*1300,y=674+sin(x/120)*70;coral(x,y,.24+rnd()*.84,'#0c3852')}
+ for(let i=0;i<66;i++){let x=rnd()*1370-55,y=654+73*sin(x/119)+rnd()*90
+ E(x,y,71+rnd()*80,75+rnd()*48,G(y-98,y,'#0b455c','#08122a'))}
+ for(let x of [27,123,565,640,1188,1274])coral(x,747,.6+rnd()*.83,'#942d55')
+ for(let j=0;j<85;j++){let x=rnd()*1380-56,y=736+26*sin(x*.024)
+ E(x,y,63,42+rnd()*45,G(y-87,y,'#0c344c','#090f25'))
+ for(let i=0;i<6;i++){let a=rnd()*2.1-1,x1=x+52*sin(a),y1=y-63*cos(a);E(x1,y1,3,6,'#42c6b3bb',null,0,a)}}
+})
+const suit=layer(()=>{
+ at(316,422)
+ P('M-180 31C-284 -97 -293 -317 -383 -372',null,ink,48)
+ P('M-180 31C-284 -97 -293 -317 -383 -372',null,'#a4552d',32)
+ P('M-180 31C-284 -97 -293 -317 -383 -372',null,'#ffbb65',8)
+ rect(-261,-31,101,324,48,G(0,290,'#e28a44','#112132','#094256'),ink,7)
+ P('M-242 381Q-268 121 -143 93H124Q218 87 265 352Z',G(89,265,'#ffe497','#e65618','#99262a','#4b1228'),ink,7)
+ for(let k of [-1,1]){at(k*111,224,-k*.16);rect(-25,-87,50,208,10,'#112839',ink,6);rect(-18,-53,36,42,5,ink,gold(-36,22),7);end()}
+ E(0,113,186,63,gold(118,69),ink,9);E(0,97,181,53,'#051927',brass,6)
+ for(let j=-3;j<=3;j++)bolt(j*46,159-j*j*2,10);end()
+})
+function helmet(t,ang){
+ at(316,396+6*sin(2*t),ang)
+ let dome=grad(c.createRadialGradient(60,-137,12,0,-10,211),['#fff4c8','#ffb94d','#d77828','#813422','#331627','#ffbb64'])
+ E(0,0,205,197,dome,ink,9);E(0,0,198,188,null,'#ffc47680',3)
+ for(let i=0;i<18;i++){let u=i*tau/18;bolt(185*cos(u),177*sin(u),9)}
+ for(let i=0;i<6;i++)E(0,0,198-i*4,190-i*4,null,'#ffd69727',1)
+ at(-176,2);rect(-26,-72,77,144,25,gold(0,72),ink,6);E(0,0,41,60,ink,brass,4)
+ for(let i=-3;i<=3;i++)L(-25,-i*12,25,-i*12,brass,4);end()
+ E(26,0,156,150,gold(0,153),ink,6);E(26,0,139,134,ink,'#fcb260',3)
+ for(let i=0;i<12;i++){let u=tau*(i+.5)/12;bolt(26+147*cos(u),142*sin(u),7)}
+ E(26,0,125,121,grad(c.createRadialGradient(42,3,21,26,0,126),['#020d22','#071935','#0e5368','#237d89','#9afdfd']),ink,4)
+ P('M-75 -39 Q-12 -144 96 -82 Q-12 -100 -61 -13Z','#a6fffa8a')
+ P('M-53 77Q9 134 94 88',null,'#66eff36b',5)
+ let blink=1-.95*max(0,1-abs(t-1.14)*10,1-abs(t-4.31)*11)
+ for(let x of [21,100]){
+  glow(x,-3,48,'#05fff18f');E(x,-2,14,30*blink,ice);E(x+3,-7,7,16*blink,'#f2fffa')
+ }
+ P('M47 41Q65 '+(48+19*ease(4.4,5.1,t))+' 83 41',null,ice,6)
+ rect(177,-40,65,80,12,gold(0,42),ink,6);rect(212,-52,29,104,8,gold(0,52),ink,5)
+ E(241,0,12,45,'#fffaca','#4f321b',3);glow(245,0,102,'#fbffd0c4','#c5fffa26')
+ end()
+}
+function jelly(x,y,s,t,lit){
+ let a=(1+sin(4.6*t))/2
+ at(x,y,-.17+.15*sin(t*2),s)
+ glow(0,0,238,'#ff918568','#cd49a520')
+ // Thin trailing filaments and folded oral arms
+ for(let i=-12;i<=12;i++){
+  let len=(210+67*cos(i*.84))*(.98-.12*a)
+  c.beginPath()
+  for(let j=0;j<41;j++){let v=j/40,xx=i*10*(1-.27*a)+v*(33*sin(t*2-v*6+i*.42)-62*sin(t-v)),yy=v*len+22
+   if(!j)c.moveTo(xx,yy);else c.lineTo(xx,yy)
+   if(j%3===1)E(xx,yy,1.6,2.3,'#b0fffbbc')
+  }
+  c.strokeStyle=G(12,len,'#ffc0ddbf','#58ecff48','#bdfbff05');c.lineWidth=i%5===0?2.3:1;c.stroke()
+ }
+ for(let i=-2;i<=2;i++)for(let j=38;j>=0;j--){
+  let v=j/38,u=i*17+v*(27*sin(t*2-v*5+i*.5)-49*sin(t-v)),r=14*(1-.83*v)
+  E(u+sin(v*30+t*5+i)*r,15+v*(239-28*a+40*cos(i*4)),r*1.39,r*.63,i%2?'#ffc49c69':'#ec508887','#ffcdb780',1,.52*cos(t*3+v*33))
+ }
+ at(0,0,0,1-.23*a,.86+.18*a)
+ E(0,26,153,32,G(-2,59,'#ff8380c2','#d4277580','#6bc7e166'),'#ffdcc2',3)
+ let path='M-154 22C-158 -162 158 -162 154 22Q133 88 0 48Q-128 85 -154 22Z'
+ P(path,G(-116,55,'#c3ffffc4','#38bcd16b','#d5418f94','#ffceadad'),'#c2fff4',3)
+ for(let i=-8;i<=8;i++){
+  let k=i/8,u=k*154
+  P('M0 -116 Q'+(u*1.12)+' -117 '+u+' 27',null,'#ceffff66',2)
+  for(let j=0;j<15;j++){let v=(j+.8)/16;E(u*v*(2.24-1.24*v),-116+143*v*v,1.6,1.7,'#f3ffffbb')}
+ }
+ for(let i=-4;i<=4;i++){let x=i*33;E(x,23,21,12,'#ffacca6e','#fcfae5ab',2)}
+ glow(0,-12,105,'#ffffdc','#ffa65b8c')
+ for(let i=0;i<4;i++){at(0,-13,i*PI/2);E(0,-19,13,21,'#ff746957','#fff4bd',3);end()}
+ P('M-130 -30 Q-91 -110 18 -104 Q-65 -99 -130 -30','#edffffae')
+ for(let i=0;i<100;i++){let u=i*97.7,v=sin(i*62.21)*.5+.5;E(146*cos(u)*v,-16+83*sin(u)*v,1+i%3,1+i%3,'#defff89d')}
+ if(lit>0){c.globalAlpha=lit;glow(-46,0,138,'#fffcc4c2','#ffc47a48')}
+ end();end()
+}
+const demo=[[0,-13],[18,-8],[38,-4],[53,0],[77,-21],[91,-17],[108,-12],[124,-16],[149,-19]]
+let keys=demo,frame=0,mode=0,playing=false,origin=0
+function angle(i,hold,track){
+ let j=track.findIndex(row=>row[0]>=i)
+ if(j<0)return track.at(-1)[1]
+ if(j===0||i===track[j][0])return track[j][1]
+ let [lo,x]=track[j-1],[hi,y]=track[j]
+ if(hold&&hi-lo>1)return x
+ return mix(x,y,(i-lo)/(hi-lo))
+}
+const baseline=Array.from({length:150},(_,i)=>[i,angle(i,false,demo)])
+const missing=baseline.filter(([i])=>i<=53||i>=77)
+keys=missing
+function scene(t,hold){
+ let i=Math.round(t*25),ang=angle(i,hold,keys)*PI/180,cy=396+6*sin(2*t)
+ let x=964+67*sin(t*1.6)-41*t/6,y=cy+Math.tan(baseline[i][1]*PI/180)*(x-316)+5*sin(t*5)
+ c.drawImage(reef,0,0)
+ for(let j=0;j<27;j++){
+  let u=(j*71+86*t)%1450-60,v=127+85*sin(j*31)+30*cos(t+j),r=.46+.32*sin(j*61)
+  at(u,v,.1*cos(2*t+j),r);P('M-23 0Q4 -19 35 0Q4 21 -23 0L-42 13L-39 -12Z','#05203d82');end()
+ }
+ for(let j=0;j<340;j++){
+  let u=rnd()*W,v=(rnd()*H+H-t*19)%H
+  E(u+9*cos(j+v*.03),v,rnd()*2,1.7,'#bdeffd59')
+ }
+ c.drawImage(suit,0,0)
+ at(316,cy,ang)
+ c.globalCompositeOperation='lighter'
+ let light=grad(c.createLinearGradient(215,0,1030,0),['#ffefa5aa','#e7ffa16a','#6bffff20','#82ffff00'])
+ P('M237 -32 L1070 -205V205L237 32Z',light)
+ for(let k=-4;k<=4;k++)L(238,k*6,1010,k*42,light,2)
+ end()
+ for(let j=0;j<25;j++){
+  let v=(j*83+t*76)%590,u=111+36*sin(j*57+v*.014),r=3+j%10
+  E(u,432-v,r,r,'#43bde216','#b5fdfd85',1.2);E(u-r*.3,429-v,r*.24,r*.13,'white')
+ }
+ let caught=1-ease(4,14,abs(angle(i,hold,keys)-baseline[i][1]))
+ jelly(x,y,1.02,t,caught)
+ for(let j=0;j<2;j++){
+  let a=ease(3.78+j*.41,5.51+j*.23,t);if(a>0){c.globalAlpha=a;jelly(706+j*420+20*sin(3*t+j),711-a*(308-71*j),.35+.05*j,t+j+1,.3);c.globalAlpha=1}
+ }
+ helmet(t,ang)
+}
+const by=id=>document.getElementById(id)
+function show(i){frame=i;draw(i);by('time').value=i;by('sec').textContent=(i/25).toFixed(2)+' s'}
+function play(on){playing=on;by('go').textContent=on?'Pause':'Play';if(on){if(frame===149)show(0);origin=performance.now()-frame*40}}
+function tick(now){if(playing){let n=min(149,max(0,Math.floor((now-origin)*.025)));if(n!==frame)show(n);if(n===149)play(false)}requestAnimationFrame(tick)}
+by('go').onclick=()=>play(!playing);by('time').oninput=e=>{play(false);show(+e.target.value)}
+function download(href,name){let a=document.createElement('a');a.href=href;a.download=name;a.click()}
+by('save').onclick=()=>{play(false);download(canvas.toDataURL(),'deep-signal-'+mode+'-'+frame+'.png')}
+for(let el of document.querySelectorAll('[data-mode]'))el.onclick=()=>{mode=+el.dataset.mode;for(let s of document.querySelectorAll('[data-mode]'))s.setAttribute('aria-pressed',String(s===el));show(frame)}
+for(let el of document.querySelectorAll('[data-f]'))el.onclick=()=>{play(false);show(+el.dataset.f)}
+by('sample').onclick=()=>download('data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(missing)),'lamp.json')
+function reset(data,msg){play(false);keys=data;show(70);by('status').textContent=msg}
+by('reset').onclick=()=>reset(missing,'Original track')
+by('import').onclick=()=>by('file').click()
+by('file').onchange=async e=>{
+ let f=e.target.files[0];if(!f)return
+ try{
+  if(f.size>65536)throw Error()
+  let rows=JSON.parse(await f.text())
+  if(!Array.isArray(rows)||rows.length<2||rows.length>150||!rows.every((r,i)=>Array.isArray(r)&&r.length===2&&Number.isInteger(r[0])&&r[0]>=0&&r[0]<=149&&(!i||rows[i-1][0]<r[0])&&Number.isFinite(r[1])&&abs(r[1])<=30))throw Error()
+  reset(rows,rows.length+' local samples')
+ }catch{by('status').textContent='Invalid track. Use sorted [frame, degrees] pairs within frames 0–149 and ±30°.'}
+ e.target.value=''
+}
+show(0);requestAnimationFrame(tick)
+</script></html>
